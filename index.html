@@ -85,6 +85,10 @@ aside{display:flex;flex-direction:column;background:var(--panel);border-left:1px
 .via{display:block;margin-top:8px;font-size:12px;color:var(--mute)!important}
 #load{position:absolute;z-index:500;left:12px;bottom:12px;background:var(--panel);padding:6px 10px;border-radius:8px;font-size:12px;color:var(--mute);box-shadow:0 1px 4px rgba(0,0,0,.2)}
 .mapwrap{position:relative;min-height:0}
+main.closed{grid-template-columns:minmax(0,1fr) 0}
+main.closed aside{display:none}
+#tog{position:absolute;z-index:800;top:10px;right:10px;font:inherit;font-size:14px;font-weight:700;min-height:40px;padding:8px 14px;border-radius:10px;border:0;background:#18202b;color:#fff;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+#tog:focus-visible{outline:3px solid var(--ball);outline-offset:2px}
 @media(max-width:820px){
  body{display:block;height:auto}
  main{display:block}
@@ -110,8 +114,8 @@ aside{display:flex;flex-direction:column;background:var(--panel);border-left:1px
  </div>
 </header>
 <main>
- <div class="mapwrap"><div id="map" role="region" aria-label="コートの地図"></div></div>
- <aside>
+ <div class="mapwrap"><div id="map" role="region" aria-label="コートの地図"></div><button id="tog" aria-expanded="true" aria-controls="side">一覧を閉じる ›</button></div>
+ <aside id="side">
   <div class="ctl">
    <input id="q" type="search" placeholder="施設名・駅名・区市で検索" aria-label="検索">
    <div class="chips" role="group" aria-label="絞り込み">
@@ -123,7 +127,7 @@ aside{display:flex;flex-direction:column;background:var(--panel);border-left:1px
    <div class="count" id="count"></div>
   </div>
   <ul id="list"></ul>
-  <div class="src">出典：<a href="https://pickle-one.com/court/tokyo/">ピックルボールワン「東京都のピックルボールコート」</a>の掲載情報（2026年12月8日取得）。料金や営業状況は変わることがあるので、行く前に公式サイトで確認してください。ジムのスタジオ＝ティップネス各店（すべて屋内・1面）。</div>
+  <div class="src">出典：<a href="https://pickle-one.com/court/tokyo/" target="_blank" rel="noopener">ピックルボールワン「東京都のピックルボールコート」</a></div>
  </aside>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -188,6 +192,10 @@ list.addEventListener('click',e=>{
 for(const k of ['in','out','gym','end']){const b=document.getElementById('f-'+k);b.addEventListener('click',()=>{st[k]=!st[k];b.setAttribute('aria-pressed',st[k]);render()})}
 document.getElementById('q').addEventListener('input',e=>{st.q=e.target.value.trim().toLowerCase();render()});
 render();
+const tog=document.getElementById('tog'),mainEl=document.querySelector('main');
+const setOpen=o=>{mainEl.classList.toggle('closed',!o);tog.setAttribute('aria-expanded',o);tog.textContent=o?'一覧を閉じる ›':'‹ 一覧を開く';map.invalidateSize();try{localStorage.setItem('pbmap-side',o?'1':'0')}catch(e){}};
+tog.addEventListener('click',()=>setOpen(mainEl.classList.contains('closed')));
+try{if(localStorage.getItem('pbmap-side')==='0')setOpen(false)}catch(e){}
 
 /* basemap: 国土地理院 淡色地図 */
 L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',{maxZoom:18,attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院</a>'}).addTo(map);
