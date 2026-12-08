@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>東京ピックルボールコートマップ</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+1p:wght@400;500;700;800&display=swap">
+<style>
+/* VOICE: a practical club noticeboard, friendly and exact.
+   IDEA: a court-finder map pinned at the clubhouse, colour-coded pins and a lined roster beside it.
+   PICTURE: the hand-drawn Tokyo map itself (wards, rail lines) with pins, filling the first screen.
+   COLOUR and TYPE: court blue for indoor, coral for outdoor, violet for both, ball yellow as the one accent; M PLUS 1p.
+   LAYOUT: thin title bar, map left, filterable list right; on phones map on top, list below. */
+:root{color-scheme:light dark;
+ --bg:light-dark(#f4f3ee,#14181f);--panel:light-dark(#ffffff,#1b212b);--ink:light-dark(#18202b,#e9edf3);--mute:light-dark(#5b6575,#9aa5b5);
+ --line:light-dark(#e1e0d8,#2c3441);--land:light-dark(#fbfaf5,#1e2530);--land2:light-dark(#f1efe6,#232b37);--ward:light-dark(#c9c6b8,#3a4352);
+ --sea:light-dark(#dfe7ea,#10151b);--rail:light-dark(#8d95a3,#5d6878);--jr:light-dark(#4b5463,#8f9aab);
+ --in:#2457a6;--out:#e2582f;--both:#7a46b8;--end:#9aa0a8;--gym:#0f8b8d;--ball:#d6ec3a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "M PLUS 1p","Hiragino Sans","Yu Gothic",sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px max(2vw,14px);background:#18202b;color:#fff}
+header h1{margin:0;font-size:22px;line-height:1.1;font-weight:800;letter-spacing:.01em;display:flex;align-items:center;gap:10px}
+.ballico{width:22px;height:22px;flex:none}
+header p{margin:0;font-size:13px;opacity:.85}
+.legend{margin-left:auto;display:flex;gap:12px;flex-wrap:wrap;font-size:13px}
+.legend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.dot{width:12px;height:12px;border-radius:50%;border:2px solid #fff;flex:none}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 380px;min-height:0}
+#map{height:100%;min-height:420px;background:var(--sea)}
+aside{display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line);min-height:0}
+.ctl{padding:14px 16px 10px;border-bottom:1px solid var(--line);display:grid;gap:10px}
+.ctl input{width:100%;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{font:inherit;font-size:13px;min-height:36px;padding:6px 12px;border-radius:999px;border:1.5px solid var(--line);background:transparent;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.chip .dot{border-color:var(--panel)}
+.count{font-size:13px;color:var(--mute)}
+#list{list-style:none;margin:0;padding:0;overflow-y:auto;flex:1}
+#list li{border-bottom:1px solid var(--line)}
+#list button{all:unset;box-sizing:border-box;display:grid;grid-template-columns:14px minmax(0,1fr);gap:10px;width:100%;padding:11px 16px;cursor:pointer}
+#list button:hover,#list button:focus-visible{background:var(--bg)}
+#list button:focus-visible{outline:2px solid var(--in);outline-offset:-2px}
+#list .dot{margin-top:5px;border-color:var(--panel)}
+.nm{font-weight:700;font-size:15px;line-height:1.35}
+.meta{font-size:13px;color:var(--mute)}
+.empty{padding:24px 16px;color:var(--mute)}
+.src{padding:10px 16px;font-size:12px;color:var(--mute);border-top:1px solid var(--line)}
+.src a{color:inherit}
+:focus-visible{outline:2px solid var(--ball);outline-offset:2px}
+/* map pieces */
+.ward{fill:var(--land);stroke:var(--ward);stroke-width:1}
+.ward.cen{fill:var(--land2)}
+.rail{stroke:var(--rail);stroke-width:1.2;fill:none}
+.rail.jr{stroke:var(--jr);stroke-width:1.8;stroke-dasharray:6 3}
+.rail.shin{stroke:var(--jr);stroke-width:2}
+.stn{fill:var(--panel);stroke:var(--jr);stroke-width:1}
+.leaflet-container{font:inherit;background:var(--sea)}
+.leaflet-tooltip.wl{background:none;border:0;box-shadow:none;color:var(--mute);font-size:12px;font-weight:700;padding:0;text-shadow:0 0 3px var(--land),0 0 3px var(--land)}
+.leaflet-tooltip.sl{background:none;border:0;box-shadow:none;color:var(--ink);font-size:11px;padding:0 0 0 4px;text-shadow:0 0 3px var(--land),0 0 3px var(--land)}
+.leaflet-tooltip.wl::before,.leaflet-tooltip.sl::before{display:none}
+.hide-sl .sl,.hide-wl .wl{display:none}
+.pin{width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2.5px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,.35);display:grid;place-items:center}
+.pin i{width:8px;height:8px;border-radius:50%;background:#fff}
+.pin.sm{width:18px;height:18px;border-width:2px}.pin.sm i{width:5px;height:5px}
+.pin.on{outline:3px solid var(--ball);outline-offset:1px}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--panel);color:var(--ink)}
+.leaflet-popup-content{margin:14px 16px;width:min(300px,72vw)!important}
+.pp h3{margin:0 0 6px;font-size:17px;line-height:1.3}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.tag{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--bg);border:1px solid var(--line);white-space:nowrap}
+.tag.k{color:#fff;border:0}
+.pp dl{margin:0 0 10px;display:grid;grid-template-columns:3.6em minmax(0,1fr);gap:4px 8px;font-size:13px}
+.pp dt{color:var(--mute)}.pp dd{margin:0}
+.price{white-space:pre-wrap;max-height:140px;overflow-y:auto;background:var(--bg);border-radius:8px;padding:8px 10px;font-size:12.5px;line-height:1.5}
+.note{font-size:12.5px;color:var(--out);font-weight:700;margin:0 0 8px}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;min-height:40px;padding:8px 14px;border-radius:10px;font-weight:700;font-size:14px;text-decoration:none}
+.btn.p{background:var(--in);color:#fff!important}
+.btn.s{border:1.5px solid var(--line);color:var(--ink)!important}
+.nolink{font-size:12.5px;color:var(--mute);align-self:center}
+.via{display:block;margin-top:8px;font-size:12px;color:var(--mute)!important}
+#load{position:absolute;z-index:500;left:12px;bottom:12px;background:var(--panel);padding:6px 10px;border-radius:8px;font-size:12px;color:var(--mute);box-shadow:0 1px 4px rgba(0,0,0,.2)}
+.mapwrap{position:relative;min-height:0}
+@media(max-width:820px){
+ body{display:block;height:auto}
+ main{display:block}
+ .mapwrap{height:62vh;min-height:380px}
+ #map{min-height:0}
+ aside{border-left:0;border-top:1px solid var(--line)}
+ #list{overflow:visible}
+ .legend{margin-left:0}
+}
+@media(prefers-reduced-motion:reduce){.leaflet-zoom-anim .leaflet-zoom-animated{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+ <h1><svg class="ballico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#d6ec3a"/><g fill="#9bb01c"><circle cx="8" cy="7" r="1.6"/><circle cx="15" cy="6.5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="6.5" cy="13.5" r="1.6"/><circle cx="17.5" cy="12.5" r="1.6"/><circle cx="9.5" cy="17.5" r="1.6"/><circle cx="15.5" cy="17.5" r="1.6"/></g></svg>東京ピックルボールコートマップ</h1>
+ <p id="sub">東京都内 37施設</p>
+ <div class="legend" aria-label="凡例">
+  <span><i class="dot" style="background:var(--in)"></i>屋内</span>
+  <span><i class="dot" style="background:var(--out)"></i>屋外</span>
+  <span><i class="dot" style="background:var(--both)"></i>屋内＋屋外</span>
+  <span><i class="dot" style="background:var(--gym)"></i>ジムのスタジオ</span>
+  <span><i class="dot" style="background:var(--end)"></i>終了の可能性</span>
+ </div>
+</header>
+<main>
+ <div class="mapwrap"><div id="map" role="region" aria-label="コートの地図"></div></div>
+ <aside>
+  <div class="ctl">
+   <input id="q" type="search" placeholder="施設名・駅名・区市で検索" aria-label="検索">
+   <div class="chips" role="group" aria-label="絞り込み">
+    <button class="chip" id="f-in" aria-pressed="true"><i class="dot" style="background:var(--in)"></i>屋内</button>
+    <button class="chip" id="f-out" aria-pressed="true"><i class="dot" style="background:var(--out)"></i>屋外</button>
+    <button class="chip" id="f-gym" aria-pressed="true"><i class="dot" style="background:var(--gym)"></i>ジムのスタジオ</button>
+    <button class="chip" id="f-end" aria-pressed="false">終了の可能性あり</button>
+   </div>
+   <div class="count" id="count"></div>
+  </div>
+  <ul id="list"></ul>
+  <div class="src">出典：<a href="https://pickle-one.com/court/tokyo/">ピックルボールワン「東京都のピックルボールコート」</a>の掲載情報（2026年12月8日取得）。料金や営業状況は変わることがあるので、行く前に公式サイトで確認してください。ジムのスタジオ＝ティップネス各店（すべて屋内・1面）。</div>
+ </aside>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const C=[{"n": "ティップネス綾瀬", "gym": true, "k": "in", "c": "1面", "sf": "スタジオ", "a": "東京都足立区綾瀬3-14-16 エディフィス山陽", "st": "東京メトロ千代田線・JR常磐線「綾瀬駅」", "p": "各店舗HPでご確認下さい", "u": "https://tip.tipness.co.jp/shop_info/SHP049/", "note": "", "src": "https://pickle-one.com/court/tokyo/adachi/tipness_ayase/", "lat": 35.76401, "lng": 139.82736, "ended": false}, {"n": "PICKLEBALL ONE GINZA SHIMBASHI（ピックルボールワン銀座新橋）", "gym": false, "k": "in", "c": "2面（フルコート1面、3/4コート1面）", "sf": "ハードコート（グリーンセット）", "a": "東京都千代田区内幸町1-5-2 内幸町平和ビル B1", "st": "新橋駅徒歩3分、銀座駅徒歩12分", "p": "■ Oneコート　レンタル料金\nゲーム利用を中心としたフルコート\n1時間あたり\n平日\n6:00~18:00　7,000円（税込）\n18:00~23:00　8,000円（税込）\n土日祝\n6:00~23:00　10,000円（税込）\n■ Funコート　レンタル料金\n練習・ドリルを中心とした縦幅3/4のコート\n1時間あたり\n平日\n6:00~18:00　5,000円（税込）\n18:00~23:00　6,000円（税込）\n土日祝\n6:00~23:00　8,000円（税込）", "u": "https://ginza.pickle-one.com", "note": "", "src": "https://pickle-one.com/court/tokyo/chiyoda/pbc-19473/", "lat": 35.66976, "lng": 139.7576, "ended": false}, {"n": "ティップネス国領", "gym": true, "k": "in", "c": "1面", "sf": "スタジオ", "a": "東京都調布市国領町2-10-1", "st": "京王線「国領駅」", "p": "【貸コート】\n・平日夜間・土日祝：（ティップネス会員）6，600円／(一般)7，700円\n※開催時間についてはティップネス店舗HPをご確認いただくか、店舗までお電話にてお問い合わせください。", "u": "https://tip.tipness.co.jp/shop_info/SHP023/", "note": "", "src": "https://pickle-one.com/court/tokyo/chofu/tipness_kokuryo/", "lat": 35.65147, "lng": 139.55783, "ended": false}, {"n": "ティップネス瑞江", "gym": true, "k": "in", "c": "1面", "sf": "スタジオ", "a": "東京都江戸川区瑞江4-44-20", "st": "都営新宿線「瑞江駅」", "p": "一般6,600円　会員5,500円\n【ギアレンタル料金】\n・パドル：(会員)300円/本、(一般)500円/本\n・ボール：無料 ※4個", "u": "https://tip.tipness.co.jp/shop_info/SHP076/", "note": "", "src": "https://pickle-one.com/court/tokyo/edogawa/tipness_mizue/", "lat": 35.69257, "lng": 139.89636, "ended": false}, {"n": "セサミテニススクール東久留米 アウトドアピックルコート", "gym": false, "k": "out", "c": "4面", "sf": "オムニコート", "a": "東京都東久留米市氷川台1-3-12", "st": "東久留米", "p": "スクール会員　1面60分　￥1,650（税込）\nビジター　　　1面60分　￥3,300（税込）", "u": "https://www.cesame.co.jp/higashikurume/pickleball/", "note": "", "src": "https://pickle-one.com/court/tokyo/higashikurume/pbc-24843/", "lat": 35.76484, "lng": 139.53378, "ended": false}, {"n": "フレスポ若葉台", "gym": false, "k": "in", "c": "4面", "sf": "ピックルボール専用マット", "a": "東京都稲城市若葉台2-4-2 WEST 2階", "st": "若葉台駅", "p": "レンタルコート(1時間)\n平日3300円\n土日祝4400円\nオープンコート(枠時間)\n1100円\n(10～14、14～18、18～22)", "u": "https://reserva.be/picklek", "note": "期間限定施設", "src": "https://pickle-one.com/court/tokyo/inagi/pbc-23503/", "lat": 35.62041, "lng": 139.47208, "ended": false}, {"n": "PickleK Pickleballcourt&SHOP", "gym": false, "k": "in", "c": "4面", "sf": "カーペット", "a": "東京都稲城市若葉台2丁目4-2フレスポ若葉台WEST2階", "st": "若葉台駅", "p": "平日：9時～18時　 4000円\n平日：18時～22時　4500円\n土日祝：前時間帯　5500円", "u": "https://reserve.andpickle.jp/", "note": "", "src": "https://pickle-one.com/court/tokyo/inagi/pbc-30626/", "lat": 35.62041, "lng": 139.47118, "ended": false}, {"n": "ティップネス新小岩", "gym": true, "k": "in", "c": "1面", "sf": "スタジオ", "a": "東京都葛飾区西新小岩1-2-1", "st": "JR総武線・総武快速線「新小岩駅」", "p": "【貸コート】\n・月曜日　17:15～18:15(60分)：（ティップネス会員）5,500円／(一般)6,600円\n・日曜日　18:30～19:30(60分)：（ティップネス会員）5,500円／(一般)6,600円\n【体験会(練習会)】\n・日曜日　17:25～18:25(60分)：（ティップネス会員・一般）1,370円\n・水曜日　21:00～22:00(60分)：（ティップネス会員・一般）1,370円\n※ビジター利用（一般）の方は、別途利用料1,100円(税込)が必要です。\n※開催時間についてはティップネス店舗HPをご確認いただくか、店舗までお電話にてお問い合わせください。\n【ギアレンタル料金】\n・パドル：無料　※4本\n・ボール：無料　※4個", "u": "https://tip.tipness.co.jp/shop_info/SHP037/", "note": "", "src": "https://pickle-one.com/court/tokyo/katsushika/tipness_shinkoiwa/", "lat": 35.71691, "lng": 139.85706, "ended": false}, {"n": "WELL PICKLE CLUB", "gym": false, "k": "out", "c": "4面", "sf": "ハード", "a": "東京都葛飾区西水元6-5-1", "st": "", "p": "平日１時間/１面￥4,000　土日祝１時間/１面￥6,000", "u": "https://pickleclub.well-k.jp/category/event/", "note": "", "src": "https://pickle-one.com/court/tokyo/katsushika/well-pickle-club/", "lat": 35.79092, "lng": 139.85248, "ended": false}, {"n": "ティップネス王子", "gym": true, "k": "in", "c": "1面", "sf": "スタジオ", "a": "東京都北区王子1-10-17 ヒューリック王子ビル6~9F", "st": "JR京浜東北線／東京メトロ南北線「王子駅」", "p": "【貸コート】\n・平日昼間：（ティップネス会員）5,500円／(一般)6,600円\n・平日夜間・土日祝：（ティップネス会員）7,700円／(一般)8,800円\n【体験会・スクール】\n・平日昼間：（ティップネス会員）800円／(一般)1,100円\n※開催時間についてはティップネス店舗HPをご確認いただくか、店舗までお電話にてお問い合わせください。", "u": "https://tip.tipness.co.jp/shop_info/SHP096/", "note": "", "src": "https://pickle-one.com/court/tokyo/kita/tipness_oji/", "lat": 35.75438, "lng": 139.73724, "ended": false}, {"n": "ティップネス国分寺", "gym": true, "k": "in", "c": "1面", "sf": "スタジオ", "a": "東京都国分寺市本町4-12-1", "st": "JR／西武国分寺線「国分寺駅」", "p": "平日夜・土日　【会員】6,600円　【ビジター】7,700円\n平日昼　【会員】5,500円　【ビジター】6,600円\n【ギアレンタル料金】\n※ネット・パドル4本・ボール4個の無料貸出がございます。", "u": "https://tip.tipness.co.jp/shop_info/SHP031/", "note": "", "src": "https://pickle-one.com/court/tokyo/kokubunji/tipness_kokubunji/", "lat": 35.70069, "lng": 139.47849, "ended": false}, {"n": "Pacific PICKLE CLUB", "gym": false, "k": "out", "c": "2面", "sf": "", "a": "東京都江東区有明1丁目13-7 livedoor URBAN SPORTS PARK (有明アーバンスポーツパーク) 内", "st": "ゆりかもめ「有明テニスの森」駅　徒歩2分", "p": "平日\n9:00 - 18:00 ¥6,000\n18:00 - 21:00 ¥8,000\n土日祝\n8:00 - 18:00 ¥8,000\n18:00 - 21:00 ¥10,000\nラケット＆ボールレンタル　1set ¥800", "u": "https://pacificpickleclub.com/", "note": "", "src": "https://pickle-one.com/court/tokyo/koto/pbc-27800/", "lat": 35.63995, "lng": 139.78763, "ended": false}, {"n": "PICKLEBALL PARK TOYOSU", "gym": false, "k": "out", "c": "4面", "sf": "ハードコート", "a": "東京都江東区豊洲6丁目1-9", "st": "有楽町線・ゆりかもめ「豊洲駅」徒歩約 8 分／ゆりかもめ「新豊洲駅」徒歩約 3 分", "p": "通常利用（1面\n1時間あたり・税込）\n平日\n6:00 - 18:00　¥6,000\n18:00 - 22:00　¥7,000\n土日祝\n6:00 - 22:00　¥8,000\n■レンタル（税込）\nパドル：¥500\n1時間\nシューズ：¥500\n1時間\n■販売（税込）\nボール：¥500\n靴下：¥1,500\nタオル：¥2,500\nウェア（Tシャツ）：¥5,000〜\n※お支払いはキャッシュレス決済のみです（現金はお取り扱いしておりません）\n※レッスン・体験会・オープンプレイは準備中です", "u": "https://toyosu.pickle-one.com/", "note": "", "src": "https://pickle-one.com/court/tokyo/koto/pickleball-park-toyosu/", "lat": 35.65023, "lng": 139.7916, "ended": false}, {"n": "ティップネス木場", "gym": true, "k": "in", "c": "1面", "sf": "スタジオ", "a": "東京都江東区木場1-5-10", "st": "東京メトロ東西線「木場駅」", "p": "【貸コート】\n・金曜日17:45～18:45：（会員）5,500円／(一般)6,600円\n・土曜日19:15～20:15：（会員）6,600円／(一般)7,700円\n・日曜日18:15～18:45：（会員）6,600円／(一般)7,700円\n【ギアレンタル料金】\nネット・パドル4本・ボール4個の無料貸出有り。", "u": "https://tip.tipness.co.jp/shop_info/SHP036/", "note": "", "src": "https://pickle-one.com/court/tokyo/koto/tipness_kiba/", "lat": 35.66843, "lng": 139.80446, "ended": false}, {"n": "VIPインドアピックルボールクラブ", "gym": false, "k": "in", "c": "3面", "sf": "ハードコート", "a": "東京都江東区南砂2-6-11　ファミル東陽町（フロント：5階／コート：3階 パライーゾ東陽町内）", "st": "東京メトロ東西線「東陽町」駅", "p": "平日8,800円（税込）、祝日11,000円（1面 ・50分）", "u": "https://viptop.jp/toyocho-pickleball/", "note": "", "src": "https://pickle-one.com/court/tokyo/koto/vip-indoor-pickleballclub/", "lat": 35.67343, "lng": 139.8197, "ended": false}, {"n": "アメリカンピックルフィールド町田", "gym": false, "k": "out", "c": "1面", "sf": "オムニコート", "a": "東京都町田市原町田6-12-20　小田急町田店4階", "st": "小田急町田駅上コート　又はJR町田駅から徒歩5分", "p": "平日:2000円/1H(税込み)\n土・日・ナイター:3000円/1H(税込み)", "u": "https://ats-machida.com/", "note": "", "src": "https://pickle-one.com/court/tokyo/machida/pbc-30573/", "lat": 35.54431, "lng": 139.44556, "ended": false}, {"n": "SEIBU FAST SPORTS FIELD 品川", "gym": false, "k": "in", "c": "1面", "sf": "ハードコート", "a": "東京都港区高輪４丁目１０−３０　品川プリンスホテル　メインタワー　10階", "st": "品川駅", "p": "パドル　500円\nシューズ　500円", "u": "https://www.seibu-fast-sports.com/", "note": "", "src": "https://pickle-one.com/court/tokyo/minato/pbc-23920/", "lat": 35.62857, "lng": 139.73698, "ended": false}, {"n": "pickle9", "gym": false, "k": "in", "c": "1面", "sf": "ハードコート", "a": "東京都港区南青山3-4-8 KDXレジデンス南青山 B1", "st": "外苑前駅(徒歩5分) 表参道駅(徒歩7分)", "p": "◼︎コートレンタル(税込)\n平日朝 6:00~10:00 ￥9,000\n平日昼 10:00~18:00 ￥11,000\n平日夜 18:00~23:00 ￥13,000\n土日祝 6:00~23:00 ￥15,000\n◼︎レンタル用品(税込)\nパドル&ボール ￥1,000\nパドルのみ ￥700\nボールのみ ￥300\nシューズ ￥500\n◼︎販売(税込)\nソフトドリンク各種 ￥300円\n※お支払いはキャッシュレス決済のみです（現金はお取り扱いしておりません）", "u": "https://www.pickle9.jp/", "note": "", "src": "https://pickle-one.com/court/tokyo/minato/pbc-29342/", "lat": 35.66705, "lng": 139.71725, "ended": false}, {"n": "東京タワーピックルボールコート", "gym": false, "k": "out", "c": "", "sf": "", "a": "東京都港区芝公園4-2-8　東京タワーフットタウン屋上", "st": "赤羽橋駅から徒歩5分", "p": "平日：￥8,000/1h,1面（10:00-18:00）、\n¥10,000/1h,1面（18:00-21:00）\n土日祝：￥12,000/1h,1面（10:00-21:00）", "u": "", "note": "東京タワー フットタウン屋上", "src": "https://pickle-one.com/court/tokyo/minato/tokyo-tower/", "lat": 35.65865, "lng": 139.74547, "ended": false}, {"n": "ティップネス吉祥寺", "gym": true, "k": "in", "c": "1面", "sf": "スタジオ", "a": "東京都武蔵野市吉祥寺南町2-2-5", "st": "JR中央線・総武線／京王井の頭線「吉祥寺駅」", "p": "【貸コート】\n・日曜日：（会員/一般）9,800円\n【体験会・サークル・スクール】\n・平日昼間：（会員）1,100円／(一般)1,375円\n・土曜日：（会員）1,375円／(一般)1,650円\n※開催時間についてはティップネス店舗HPをご確認いただくか、店舗までお電話にてお問い合わせください。\n【ギアレンタル料金】\n・パドル：(会員)300円/本、(一般)500円/本\n・ボール：無料", "u": "https://tip.tipness.co.jp/shop_info/SHP004/", "note": "", "src": "https://pickle-one.com/court/tokyo/musashino/tipness_kichijoji/", "lat": 35.70206, "lng": 139.5809, "ended": false}, {"n": "ティップネス中野", "gym": true, "k": "in", "c": "1面", "sf": "スタジオ", "a": "東京都中野区中野2-24-11 ナカノサウステラ オフィス棟3･4階", "st": "JR中央線・総武線／東京メトロ東西線「中野駅」", "p": "各店舗HPでご確認下さい", "u": "https://tip.tipness.co.jp/shop_info/SHP007/", "note": "", "src": "https://pickle-one.com/court/tokyo/nakano/tipness_nakano/", "lat": 35.70461, "lng": 139.66687, "ended": false}, {"n": "善福寺公園壁打ちピックルコート", "gym": false, "k": "out", "c": "2面", "sf": "ハードコート", "a": "東京都練馬区関町南1-4-48", "st": "西武新宿線上石神井駅、JR中央線西荻窪駅、荻窪駅、吉祥寺駅", "p": "1面1時間3,300円(クラブ・スクール会員2,200円）", "u": "https://zenpukuji-tc.jp/", "note": "", "src": "https://pickle-one.com/court/tokyo/nerima/pbc-27157/", "lat": 35.71963, "lng": 139.5937, "ended": false}, {"n": "ティップネス氷川台", "gym": true, "k": "in", "c": "1面", "sf": "スタジオ", "a": "東京都練馬区桜台3-34-2", "st": "東京メトロ有楽町線・副都心線「氷川台駅」", "p": "【貸コート】\n（ティップネス会員）6,600円／(一般)7,700円\n※パドル・ボールの無料貸出がございます。\n【練習会】\n（ティップネス会員）880円／(一般)880円\n※パドル・ボールの無料貸出がございます。", "u": "https://tip.tipness.co.jp/shop_info/SHP063/", "note": "", "src": "https://pickle-one.com/court/tokyo/nerima/tipness_hikawadai/", "lat": 35.74714, "lng": 139.66661, "ended": false}, {"n": "ティップネス練馬", "gym": true, "k": "in", "c": "1面", "sf": "スタジオ", "a": "東京都練馬区練馬1-5-16", "st": "西部池袋線・有楽町線／都営大江戸線「練馬駅」", "p": "【貸コート】\n・平日昼間：（ティップネス会員）5,500円／(一般)6,600円\n・平日夜間・土日祝：（ティップネス会員）6,600円／(一般)7,700円\n【体験会・サークル・スクール】\n・平日昼間：（ティップネス会員）1,100円／(一般)1,375円\n・平日夜間・土日祝：（ティップネス会員）1,375円／(一般)1,650円\n※開催時間についてはティップネス店舗HPをご確認いただくか、店舗までお電話にてお問い合わせください。\n【ギアレンタル料金】\n・パドル：(会員)300円/本、(一般)500円/本\n・ボール：無料 ※4個", "u": "https://tip.tipness.co.jp/shop_info/SHP069/", "note": "", "src": "https://pickle-one.com/court/tokyo/nerima/tipness_nerima/", "lat": 35.73763, "lng": 139.65375, "ended": false}, {"n": "ティップネス大泉学園", "gym": true, "k": "in", "c": "1面", "sf": "スタジオ", "a": "東京都練馬区東大泉1-27-14", "st": "西武池袋線「大泉学園駅」", "p": "各店舗HPでご確認下さい", "u": "https://tip.tipness.co.jp/shop_info/SHP028/", "note": "", "src": "https://pickle-one.com/court/tokyo/nerima/tipness_oizumigakuen/", "lat": 35.74958, "lng": 139.58797, "ended": false}, {"n": "ティップネス東武練馬", "gym": true, "k": "in", "c": "1面", "sf": "スタジオ", "a": "東京都練馬区北町2-22-17", "st": "東武東上線「東武練馬駅」", "p": "各店舗HPでご確認下さい", "u": "https://tip.tipness.co.jp/shop_info/SHP025/", "note": "", "src": "https://pickle-one.com/court/tokyo/nerima/tipness_tobunerima/", "lat": 35.7673, "lng": 139.66174, "ended": false}, {"n": "ティップネス田無", "gym": true, "k": "in", "c": "1面", "sf": "スタジオ", "a": "東京都西東京市田無町4-28-17", "st": "西武新宿線「田無駅」", "p": "各店舗HPでご確認下さい", "u": "https://tip.tipness.co.jp/shop_info/SHP032/", "note": "", "src": "https://pickle-one.com/court/tokyo/nishitokyo/tipness_tanashi/", "lat": 35.72855, "lng": 139.5396, "ended": false}, {"n": "ティップネス喜多見", "gym": true, "k": "in", "c": "1面", "sf": "スタジオ", "a": "東京都世田谷区喜多見9-25-8", "st": "小田急小田原線「喜多見駅」", "p": "各店舗HPでご確認下さい", "u": "https://tip.tipness.co.jp/shop_info/SHP034/", "note": "", "src": "https://pickle-one.com/court/tokyo/setagaya/tipness_kitami/", "lat": 35.63817, "lng": 139.5891, "ended": false}, {"n": "ティップネス駒沢大学", "gym": true, "k": "in", "c": "1面", "sf": "スタジオ", "a": "東京都世田谷区上馬3-15-16", "st": "東急田園都市線「駒沢大学駅」", "p": "各店舗HPでご確認下さい", "u": "https://tip.tipness.co.jp/shop_info/SHP100/", "note": "", "src": "https://pickle-one.com/court/tokyo/setagaya/tipness_komazawadaigaku/", "lat": 35.6339, "lng": 139.66275, "ended": false}, {"n": "ティップネス明大前", "gym": true, "k": "in", "c": "1面", "sf": "スタジオ", "a": "東京都世田谷区松原2-46-1 フレンテ明大前", "st": "京王線・京王井の頭線「明大前駅」", "p": "各店舗HPでご確認下さい", "u": "https://tip.tipness.co.jp/shop_info/SHP062/", "note": "", "src": "https://pickle-one.com/court/tokyo/setagaya/tipness_meidaimae/", "lat": 35.6687, "lng": 139.65021, "ended": false}, {"n": "ティップネス三軒茶屋", "gym": true, "k": "in", "c": "1面", "sf": "スタジオ", "a": "東京都世田谷区太子堂2-15-4", "st": "東急田園都市線「三軒茶屋駅」", "p": "26年10月～水曜日新設　ピックルボール　16：30-17：30\n【料金】会員：1,100円　ビジター：1,375円\n【ギアレンタル料金】\nパドル・ボール無料", "u": "https://tip.tipness.co.jp/shop_info/SHP051/", "note": "", "src": "https://pickle-one.com/court/tokyo/setagaya/tipness_sangenjaya/", "lat": 35.64378, "lng": 139.6712, "ended": false}, {"n": "ティップ．クロスTOKYO渋谷", "gym": true, "k": "in", "c": "1面", "sf": "スタジオ", "a": "東京都渋谷区宇田川町16-4", "st": "", "p": "【貸コート】\n・平日昼間：（会員）6,050円／(一般)6,600円\n・平日夜間・土日祝：（会員）7,150円／(一般)7,700円\n【サークル】\n・平日60分：（会員）1,375円／(一般)1,650円\n・平日90分：（会員）1,650円／(一般)1,980円\n※開催時間についてはティップネス店舗HPをご確認いただくか、店舗までお電話にてお問い合わせください。\n【ギアレンタル料金】\nネット・パドル8本・ボール8個付き\nパドル追加の場合　1個550円（税込）", "u": "https://tip.tipness.co.jp/shop_info/SHP001/", "note": "", "src": "https://pickle-one.com/court/tokyo/shibuya/tipness_shibuya/", "lat": 35.66103, "lng": 139.6992, "ended": false}, {"n": "ティップネス五反田", "gym": true, "k": "in", "c": "1面", "sf": "スタジオ", "a": "東京都品川区東五反田2-3-3", "st": "JR山手線／都営浅草線／東急池上線「五反田駅」", "p": "【貸コート】\n・平日夜間・土日祝：（会員）7,700円／(一般)8,800円\n【体験会】\n・平日夜間・土日祝：（会員）1,375円／(一般)1,650円\n※開催時間についてはティップネス店舗HPをご確認いただくか、店舗までお電話にてお問い合わせください。\n【ギアレンタル料金】\n・パドル：(会員)300円/本、(一般)500円/本\n・ボール：無料 ※4個", "u": "https://tip.tipness.co.jp/shop_info/SHP005/", "note": "", "src": "https://pickle-one.com/court/tokyo/shinagawa/tipness_gotanda/", "lat": 35.62559, "lng": 139.72607, "ended": false}, {"n": "MEIJI PARK PICKLEBALL COURT", "gym": false, "k": "out", "c": "2面", "sf": "ハードコート", "a": "東京都新宿区霞ケ丘町内5-7ピックルボールコート", "st": "都営大江戸線国立競技場駅、東京メトロ銀座線外苑前駅", "p": "時間帯によって異なるため、ウェブサイトをご確認ください\nhttps://www.tennisbear.net/place/3621/info?startDatetime=2025-05-07T13%3A00%3A00", "u": "https://www.tennisbear.net/place/3621/info", "note": "掲載上は「5月25日まで」の期間限定。現在は終了している可能性が高い", "src": "https://pickle-one.com/court/tokyo/shinjuku/meiji-park-pickleball-court/", "lat": 35.67707, "lng": 139.71629, "ended": true}, {"n": "ティップネス東新宿", "gym": true, "k": "in", "c": "1面", "sf": "スタジオ", "a": "東京都新宿区新宿6-27-30 新宿イーストサイドスクエアB1F", "st": "東京メトロ副都心線／都営大江戸線「東新宿駅」", "p": "【交流サークル】\n■ 開催日時\n2026年12月2日・9日・16日・23日（水）　　時間：15:30～16:30（60分）\n■ 定員\n各回8名（先着順）\n■ 参加料金（税込・1回あたり）\nティップネス会員：1,100円　、 一般（非会員）：1,375円\n【貸コート】\n・平日：（ティップネス会員）5,500円／（一般）6,600円\n・土日祝：（ティップネス会員）7,700円／（一般）8,800円\n【ギアレンタル料金】\n・パドル：(会員)300円/本、(一般)500円/本\n・ボール：無料 ※4個", "u": "https://tip.tipness.co.jp/shop_info/SHP082/", "note": "", "src": "https://pickle-one.com/court/tokyo/shinjuku/tipness_higashishinjuku/", "lat": 35.69668, "lng": 139.70769, "ended": false}, {"n": "ティップネス下井草", "gym": true, "k": "in", "c": "1面", "sf": "スタジオ", "a": "東京都杉並区下井草2-40-17", "st": "西武新宿線「下井草駅」", "p": "【貸コート】\n・平日昼間・夜間（会員）5,500円／(一般)6,600円\n【体験会・サークル】\n・平日昼間・土日祝：（会員）1,100円／(一般)1,650円\n※開催時間についてはティップネス店舗HPをご確認いただくか、店舗までお電話にてお問い合わせください。\n【ギアレンタル料金】\n・無料", "u": "https://tip.tipness.co.jp/shop_info/SHP029/", "note": "", "src": "https://pickle-one.com/court/tokyo/suginami/tipness_shimoigusa/", "lat": 35.72352, "lng": 139.62535, "ended": false}, {"n": "Sansanピックルボールコート池袋", "gym": false, "k": "both", "c": "7面（屋内コート3面／屋外コート4面）", "sf": "ハードコート", "a": "東京都豊島区東池袋4-27-10 サンソウゴ池袋ビル 4F/5F/6F", "st": "東京メトロ有楽町線「東池袋駅」徒歩3分、各線「池袋駅」徒歩12分", "p": "インドアコート\n平日\n09:00 - 18:00　¥5,500\n1時間\n18:00 - 23:00　¥8,800\n1時間\n土日祝\n09:00 - 23:00　¥8,800\n1時間\nアウトドアコート\n平日\n09:00 - 18:00　¥3,300\n1時間\n18:00 - 21:00　¥5,500\n1時間\n土日祝\n09:00 - 21:00　¥5,500\n1時間\n■レンタル\nパドル：¥500/1時間\nシューズ：¥500/1時間\nTシャツ：¥500(税込)\nロングパンツ：¥500(税込)\nハーフパンツ：¥500(税込)", "u": "https://sansan-pickleball.com/", "note": "", "src": "https://pickle-one.com/court/tokyo/toshima/spcikebukuro/", "lat": 35.72824, "lng": 139.71902, "ended": false}];
+const KC={in:'var(--in)',out:'var(--out)',both:'var(--both)',na:'var(--end)'};
+const KL={in:'屋内',out:'屋外',both:'屋内＋屋外',na:'屋内外不明'};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const col=c=>c.ended?'var(--end)':c.gym?'var(--gym)':KC[c.k];
+const lab=c=>c.gym?'ジムのスタジオ（屋内）':KL[c.k];
+const ward=c=>(c.a.match(/東京都(\S+?[区市])/)||[])[1]||'';
+const safeUrl=u=>/^https?:\/\//.test(u)?u:'';
+C.forEach((c,i)=>{c.id=i;c.w=ward(c)});
+document.getElementById('sub').textContent=`東京都内 ${C.length}施設・ピンをクリックで詳細`;
+
+const map=L.map('map',{zoomControl:true,minZoom:9,maxZoom:17,preferCanvas:false,attributionControl:true}).setView([35.69,139.66],11);
+map.attributionControl.setPrefix(false);
+map.fitBounds(L.latLngBounds(C.map(c=>[c.lat,c.lng])).pad(0.08));
+const lblCls=()=>{const z=map.getZoom();const m=map.getContainer();m.classList.toggle('hide-sl',z<14);m.classList.toggle('hide-wl',z<11||z>15)};
+map.on('zoomend',lblCls);lblCls();
+
+const popup=c=>{
+ const u=safeUrl(c.u);
+ const tags=[`<span class="tag k" style="background:${col(c)}">${esc(lab(c))}</span>`,c.c&&`<span class="tag">${esc(c.c)}</span>`,c.sf&&`<span class="tag">${esc(c.sf)}</span>`].filter(Boolean).join('');
+ return `<div class="pp"><h3>${esc(c.n)}</h3><div class="tags">${tags}</div>
+ ${c.note?`<p class="note">${esc(c.note)}</p>`:''}
+ <dl><dt>住所</dt><dd>${esc(c.a)}</dd>${c.st?`<dt>最寄駅</dt><dd>${esc(c.st)}</dd>`:''}</dl>
+ ${c.p?`<div class="price" aria-label="料金">${esc(c.p)}</div>`:'<div class="price">料金の掲載なし</div>'}
+ <div class="btns" style="margin-top:10px">${u?`<a class="btn p" href="${esc(u)}" target="_blank" rel="noopener">公式サイトへ</a>`:'<span class="nolink">公式サイトの掲載なし</span>'}
+ <a class="btn s" href="https://www.google.com/maps/search/?api=1&query=${c.lat},${c.lng}" target="_blank" rel="noopener">Googleマップ</a></div>
+ <a class="via" href="${esc(safeUrl(c.src))}" target="_blank" rel="noopener">掲載元のページを見る</a></div>`};
+
+const markers=C.map(c=>{
+ const sm=false;const s=26;
+ const icon=L.divIcon({className:'',html:`<div class="pin${sm?' sm':''}" style="background:${col(c)}"><i></i></div>`,iconSize:[s,s],iconAnchor:[s/2,s*1.2],popupAnchor:[0,-s*1.1],tooltipAnchor:[0,-s*1.1]});
+ const m=L.marker([c.lat,c.lng],{icon,title:c.n,riseOnHover:true,zIndexOffset:c.gym?0:500}).bindPopup(popup(c),{maxWidth:340,autoPanPadding:[20,20]});
+ m.bindTooltip(c.n,{direction:'top'});
+ return m});
+
+const st={in:true,out:true,gym:true,end:false,q:''};
+const show=c=>{
+ if(c.ended&&!st.end)return false;
+ if(c.gym){if(!st.gym)return false}
+ else if(!c.ended){const kin=c.k==='in'||c.k==='both',kout=c.k==='out'||c.k==='both';if(!((st.in&&kin)||(st.out&&kout)))return false}
+ if(c.gym&&!st.gym)return false;
+ if(st.q){const h=(c.n+c.a+c.st+c.w).toLowerCase();if(!st.q.split(/\s+/).every(t=>h.includes(t)))return false}
+ return true};
+const list=document.getElementById('list'),count=document.getElementById('count');
+const render=()=>{
+ const vis=C.filter(show);
+ C.forEach(c=>{const m=markers[c.id];const v=vis.includes(c);if(v&&!map.hasLayer(m))m.addTo(map);if(!v&&map.hasLayer(m))m.remove()});
+ count.textContent=`${vis.length}件を表示中`;
+ const sorted=[...vis].sort((a,b)=>(a.gym-b.gym)||a.w.localeCompare(b.w,'ja'));
+ list.innerHTML=sorted.length?sorted.map(c=>`<li><button data-id="${c.id}"><i class="dot" style="background:${col(c)}"></i><span><span class="nm">${esc(c.n)}</span><br><span class="meta">${esc(c.w)}${c.c?'・'+esc(c.c.replace(/（.*/,'')):''}${c.st?'・'+esc(c.st.split(/[、／]/)[0]):''}</span></span></button></li>`).join(''):'<li class="empty">条件に合うコートはありません。絞り込みを外してみてください。</li>'};
+list.addEventListener('click',e=>{
+ const b=e.target.closest('button[data-id]');if(!b)return;
+ const c=C[+b.dataset.id],m=markers[c.id];
+ const done=()=>m.openPopup();
+ map.once('moveend',done);map.flyTo([c.lat,c.lng],Math.max(map.getZoom(),14),{duration:matchMedia('(prefers-reduced-motion: reduce)').matches?0:0.8});
+ if(window.innerWidth<=820)document.getElementById('map').scrollIntoView({behavior:'smooth',block:'start'})});
+for(const k of ['in','out','gym','end']){const b=document.getElementById('f-'+k);b.addEventListener('click',()=>{st[k]=!st[k];b.setAttribute('aria-pressed',st[k]);render()})}
+document.getElementById('q').addEventListener('input',e=>{st.q=e.target.value.trim().toLowerCase();render()});
+render();
+
+/* basemap: 国土地理院 淡色地図 */
+L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',{maxZoom:18,attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院</a>'}).addTo(map);
+}
+</script>
+</body>
+</html>
