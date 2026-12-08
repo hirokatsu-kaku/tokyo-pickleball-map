@@ -76,7 +76,7 @@ aside{display:flex;flex-direction:column;background:var(--panel);border-left:1px
 .pp dl{margin:0 0 10px;display:grid;grid-template-columns:3.6em minmax(0,1fr);gap:4px 8px;font-size:13px}
 .pp dt{color:var(--mute)}.pp dd{margin:0}
 .price{white-space:pre-wrap;max-height:140px;overflow-y:auto;background:var(--bg);border-radius:8px;padding:8px 10px;font-size:12.5px;line-height:1.5}
-.note{font-size:12.5px;color:var(--out);font-weight:700;margin:0 0 8px}
+.note{font-size:12.5px;color:light-dark(#c62828,#ff6b6b);font-weight:700;margin:0 0 8px}
 .btns{display:flex;gap:8px;flex-wrap:wrap}
 .btn{display:inline-flex;align-items:center;min-height:40px;padding:8px 14px;border-radius:10px;font-weight:700;font-size:14px;text-decoration:none}
 .btn.p{background:var(--in);color:#fff!important}
@@ -97,6 +97,8 @@ main.closed aside{display:none}
  aside{border-left:0;border-top:1px solid var(--line)}
  #list{overflow:visible}
  .legend{margin-left:0}
+ #tog{display:none}
+ main.closed aside{display:flex}
 }
 @media(prefers-reduced-motion:reduce){.leaflet-zoom-anim .leaflet-zoom-animated{transition:none!important}}
 </style>
@@ -110,7 +112,6 @@ main.closed aside{display:none}
   <span><i class="dot" style="background:var(--out)"></i>屋外</span>
   <span><i class="dot" style="background:var(--both)"></i>屋内＋屋外</span>
   <span><i class="dot" style="background:var(--gym)"></i>ジムのスタジオ</span>
-  <span><i class="dot" style="background:var(--end)"></i>終了の可能性</span>
  </div>
 </header>
 <main>
@@ -122,7 +123,6 @@ main.closed aside{display:none}
     <button class="chip" id="f-in" aria-pressed="true"><i class="dot" style="background:var(--in)"></i>屋内</button>
     <button class="chip" id="f-out" aria-pressed="true"><i class="dot" style="background:var(--out)"></i>屋外</button>
     <button class="chip" id="f-gym" aria-pressed="true"><i class="dot" style="background:var(--gym)"></i>ジムのスタジオ</button>
-    <button class="chip" id="f-end" aria-pressed="false">終了の可能性あり</button>
    </div>
    <div class="count" id="count"></div>
   </div>
@@ -137,7 +137,7 @@ const C=[{"n": "ティップネス綾瀬", "gym": true, "k": "in", "c": "1面", 
 const KC={in:'var(--in)',out:'var(--out)',both:'var(--both)',na:'var(--end)'};
 const KL={in:'屋内',out:'屋外',both:'屋内＋屋外',na:'屋内外不明'};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const col=c=>c.ended?'var(--end)':c.gym?'var(--gym)':KC[c.k];
+const col=c=>c.gym?'var(--gym)':KC[c.k];
 const lab=c=>c.gym?'ジムのスタジオ（屋内）':KL[c.k];
 const ward=c=>(c.a.match(/東京都(\S+?[区市])/)||[])[1]||'';
 const safeUrl=u=>/^https?:\/\//.test(u)?u:'';
@@ -168,11 +168,10 @@ const markers=C.map(c=>{
  m.bindTooltip(c.n,{direction:'top'});
  return m});
 
-const st={in:true,out:true,gym:true,end:false,q:''};
+const st={in:true,out:true,gym:true,q:''};
 const show=c=>{
- if(c.ended&&!st.end)return false;
  if(c.gym){if(!st.gym)return false}
- else if(!c.ended){const kin=c.k==='in'||c.k==='both',kout=c.k==='out'||c.k==='both';if(!((st.in&&kin)||(st.out&&kout)))return false}
+ else{const kin=c.k==='in'||c.k==='both',kout=c.k==='out'||c.k==='both';if(!((st.in&&kin)||(st.out&&kout)))return false}
  if(c.gym&&!st.gym)return false;
  if(st.q){const h=(c.n+c.a+c.st+c.w).toLowerCase();if(!st.q.split(/\s+/).every(t=>h.includes(t)))return false}
  return true};
@@ -189,7 +188,7 @@ list.addEventListener('click',e=>{
  const done=()=>m.openPopup();
  map.once('moveend',done);map.flyTo([c.lat,c.lng],Math.max(map.getZoom(),14),{duration:matchMedia('(prefers-reduced-motion: reduce)').matches?0:0.8});
  if(window.innerWidth<=820)document.getElementById('map').scrollIntoView({behavior:'smooth',block:'start'})});
-for(const k of ['in','out','gym','end']){const b=document.getElementById('f-'+k);b.addEventListener('click',()=>{st[k]=!st[k];b.setAttribute('aria-pressed',st[k]);render()})}
+for(const k of ['in','out','gym']){const b=document.getElementById('f-'+k);b.addEventListener('click',()=>{st[k]=!st[k];b.setAttribute('aria-pressed',st[k]);render()})}
 document.getElementById('q').addEventListener('input',e=>{st.q=e.target.value.trim().toLowerCase();render()});
 render();
 const tog=document.getElementById('tog'),mainEl=document.querySelector('main');
